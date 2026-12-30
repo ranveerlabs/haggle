@@ -11,12 +11,19 @@ def video_folds(rows):
     return {row['id']: fold[row['person']] for row in rows}
 
 
+def training_folder():
+    return Path('train') if Path('train/train.json').exists() else Path('.')
+
+
+def training_rows():
+    return json.loads((training_folder() / 'train.json').read_text())
+
+
 def get_data():
-    folder = Path('train') if Path('train/train.json').exists() else Path('.')
-    rows = json.loads((folder / 'train.json').read_text())
+    rows = training_rows()
     folds = video_folds(rows)
 
-    with np.load(folder / 'embeddings.npz') as embeddings:
+    with np.load(training_folder() / 'embeddings.npz') as embeddings:
         for row in rows:
             x = embeddings[row['id']]
             duration = row['duration']
@@ -30,4 +37,4 @@ def get_data():
                 actual += max(0, end - start)
                 overlap += np.maximum(0, np.minimum(right, end) - np.maximum(left, start))
             labels = np.column_stack((right - left, overlap)).astype(np.float32)
-            yield folds[row['id']], x, labels, actual
+            yield folds[row['id']], x, labels, actual, duration

@@ -14,15 +14,17 @@ def intervals(mask, duration):
     edges = np.flatnonzero(np.diff(np.r_[False, mask, False]))
     for start, end in edges.reshape(-1, 2):
         if start < duration:
-            yield int(start), min(int(end), duration)
+            yield int(start), duration if end == len(mask) else min(int(end), duration)
 
 
 def load_detector(checkpoint):
-    state = checkpoint['model']
-    model = Detector(len(state['mean']))
-    model.load_state_dict(state)
-    trees = lgb.Booster(model_str=checkpoint['trees'])
-    return model.eval(), trees
+    models = []
+    for state in checkpoint['models']:
+        model = Detector(len(state['mean']))
+        model.load_state_dict(state)
+        models.append(model.eval())
+    trees = [lgb.Booster(model_str=t) for t in checkpoint['trees']]
+    return models, trees, checkpoint['screens']
 
 
 @torch.inference_mode()
@@ -51,8 +53,8 @@ def main():
             if video in folds and not demo:
                 checkpoints = torch.load(root / 'folds.pt', map_location='cpu', weights_only=True)
                 demo = {i: load_detector(state) for i, state in enumerate(checkpoints)}
-            model, trees = demo.get(folds.get(video), detector)
-            mask = detect(model, trees, features(x))
+            selected = demo.get(folds.get(video), detector)
+            mask = detect(*selected, features(x))
             duration = float(row.get('duration') or len(x))
             for start, end in intervals(mask, duration):
                 writer.writerow([video, start, end])
@@ -60,3 +62,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
